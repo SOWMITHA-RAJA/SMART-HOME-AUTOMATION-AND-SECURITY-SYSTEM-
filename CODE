@@ -1,0 +1,149 @@
+
+#include <Wire.h>
+#include <Adafruit_GFX.h>
+#include <Adafruit_SSD1306.h>
+
+// Pin configuration
+#define PIR_PIN 27
+#define LED_PIN 5
+#define BUZZER_PIN 16
+#define BUTTON_PIN 18
+
+// OLED configuration
+#define SCREEN_WIDTH 128
+#define SCREEN_HEIGHT 64
+#define OLED_RESET -1
+
+Adafruit_SSD1306 display(
+  SCREEN_WIDTH,
+  SCREEN_HEIGHT,
+  &Wire,
+  OLED_RESET
+);
+
+// Security mode
+bool securityMode = false;
+
+// Button variables
+int lastButtonState = HIGH;
+unsigned long lastDebounceTime = 0;
+const unsigned long debounceDelay = 50;
+
+void setup() {
+
+  Serial.begin(115200);
+
+  // Configure input and output pins
+  pinMode(PIR_PIN, INPUT);
+  pinMode(LED_PIN, OUTPUT);
+  pinMode(BUZZER_PIN, OUTPUT);
+  pinMode(BUTTON_PIN, INPUT_PULLUP);
+
+  // Initial output conditions
+  digitalWrite(LED_PIN, LOW);
+  digitalWrite(BUZZER_PIN, LOW);
+
+  // Initialize OLED
+  Wire.begin(21, 22);
+
+  if (!display.begin(SSD1306_SWITCHCAPVCC, 0x3C)) {
+    Serial.println("OLED not found!");
+    while (true) {
+      delay(100);
+    }
+  }
+
+  display.clearDisplay();
+  display.setTextColor(SSD1306_WHITE);
+  display.setTextSize(1);
+  display.setCursor(15, 20);
+  display.println("SMART HOME");
+  display.setCursor(15, 35);
+  display.println("SECURITY SYSTEM");
+  display.display();
+
+  delay(2000);
+}
+
+void loop() {
+
+  // Read push button
+  int buttonState = digitalRead(BUTTON_PIN);
+
+  if (buttonState != lastButtonState) {
+    lastDebounceTime = millis();
+  }
+
+  if ((millis() - lastDebounceTime) > debounceDelay) {
+
+    static int stableButtonState = HIGH;
+
+    if (buttonState != stableButtonState) {
+      stableButtonState = buttonState;
+
+      // Toggle mode when button is pressed
+      if (stableButtonState == LOW) {
+        securityMode = !securityMode;
+      }
+    }
+  }
+
+  lastButtonState = buttonState;
+
+  // Read PIR sensor
+  int motion = digitalRead(PIR_PIN);
+
+  // Control LED automatically
+  if (motion == HIGH) {
+    digitalWrite(LED_PIN, HIGH);
+  } else {
+    digitalWrite(LED_PIN, LOW);
+  }
+
+  // Security alarm condition
+  if (securityMode && motion == HIGH) {
+    digitalWrite(BUZZER_PIN, HIGH);
+  } else {
+    digitalWrite(BUZZER_PIN, LOW);
+  }
+
+  // Display information
+  display.clearDisplay();
+
+  display.setTextSize(1);
+  display.setCursor(0, 5);
+  display.println("SMART HOME SYSTEM");
+
+  display.setCursor(0, 20);
+
+  if (securityMode) {
+    display.println("MODE: SECURITY");
+  } else {
+    display.println("MODE: HOME");
+  }
+
+  display.setCursor(0, 38);
+
+  if (motion == HIGH) {
+    display.println("MOTION DETECTED!");
+
+    if (securityMode) {
+      display.setCursor(0, 52);
+      display.println("INTRUDER ALERT!");
+    }
+
+  } else {
+    display.println("NO MOTION");
+  }
+
+  display.display();
+
+  // Serial Monitor information
+  Serial.print("Mode: ");
+  Serial.print(securityMode ? "SECURITY" : "HOME");
+
+  Serial.print(" | Motion: ");
+  Serial.println(motion == HIGH ? "DETECTED" : "NOT DETECTED");
+
+  delay(100);
+}
